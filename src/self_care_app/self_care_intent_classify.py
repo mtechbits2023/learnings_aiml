@@ -1,5 +1,5 @@
 from typing import Literal
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from langchain_ollama import ChatOllama
 from intent_catalog import INTENT_CATALOG
 
@@ -13,20 +13,9 @@ class IntentResult (BaseModel):
     intent: Intent_names
     parameters: dict[str, str]
 
-'''
-# define the structured output schema
-class IntentResult (BaseModel):
-    intent: Literal[
-        "balance_inquiry",
-        "call_detail_retrieval",
-        "roaming_eligibility",
-        "roaming_activation",
-        "raise_service_ticket",
-        "unsupported_request",        
-    ]
-    parameters: dict[str, str]
-'''
-    
+class FollowUpParameterResult(BaseModel):
+    parameters: dict[str, str] = Field(default_factory=dict)
+
 # connect to our locally hosted model
 llm = ChatOllama(
     model="llama3.1:8b",
@@ -34,6 +23,7 @@ llm = ChatOllama(
 )
 
 structured_llm = llm.with_structured_output(IntentResult)
+follow_up_llm = llm.with_structured_output(FollowUpParameterResult)
 
 def format_intent_classify() -> str :
     catalog_lines = []
@@ -48,13 +38,16 @@ def format_intent_classify() -> str :
                     f"Description: {detail_value}"
                 )
             
-            elif "parameter" in detail_key.lower():
+            elif "parameters" in detail_key.lower():
                 catalog_lines.append("Relevant parameters:")
 
                 if detail_value:
                     for param_key, param_value in detail_value.items():
+                        description = param_value["description"]
+                        required = param_value["required"]
+
                         catalog_lines.append(
-                            f"   - {param_key}: {param_value}"
+                            f"   - {param_key}:  {description}  (required: {required})"
                         )
                 else:
                     catalog_lines.append("   - None")
@@ -62,6 +55,36 @@ def format_intent_classify() -> str :
         catalog_lines.append("")
 
     return "\n".join(catalog_lines)
+
+def validate_required_parameter(result: IntentResult) -> list[str]:
+    missing_parameter = []
+
+    intent_details = INTENT_CATALOG[result.intent]
+    parameter_definition = intent_details["parameters"]
+
+    for param_name, param_values in parameter_definition.items():
+
+        if not param_values["required"]:
+            continue
+
+        value = result.parameters.get(param_name)
+
+        if  value is None:
+            missing_parameter.append(param_name)
+            continue
+
+        normalized_vale = value.strip().lower()
+
+        if normalized_vale in {
+            "",
+            "not specified",
+            "unknown",
+            "none",
+            "n/a"
+        }:
+            missing_parameter.append(param_name)
+
+    return missing_parameter
 
 def classify_intent(user_input: str) -> IntentResult:
 
@@ -82,18 +105,26 @@ Use the following intent catalog:
 Rules:
 - Select exactly one intent from the catalog.
 - Use only the canonical intent names listed in the catalog.
-- Extract parameters that are explicitly stated or reasonably
-  inferable from the user's request.
-- Normalize values when appropriate. For example,
+- Extract parameter values that are explicitly stated or
+  reasonably inferable from the user's request.
+- Normalize parameter values when appropriate. For example,
   "the last three months" can become "3 months".
 - Do not invent customer-specific facts, account data,
   or information that cannot be inferred from the request.
 - Do not include parameters that are irrelevant to the request.
+- Include optional parameters when relevant information is
+  available in the user's request.
+- The catalog marks each parameter as required or optional.
+- The required flag describes a business requirement; it does
+  not authorize you to invent a missing parameter value.
 - If a parameter is unavailable and cannot reasonably be
-  inferred, omit it.
-- Do not treat a parameter as mandatory merely because it appears
-  in the catalog.
-- If no parameters are relevant, return an empty object.
+  inferred, omit it from the parameters dictionary, even when
+  that parameter is required.
+- If no parameters are relevant or available, return an
+  empty parameters dictionary.
+- If the request is outside the supported telecom self-care
+  scope, select unsupported_request and return an empty
+  parameters dictionary.
 
 User request:
 {user_input}
@@ -102,115 +133,52 @@ User request:
     response = structured_llm.invoke(prompt)
     return response
 
-'''
-# 4. Define the intent-classification function
-def classify_intent(user_input: str) -> IntentResult:
-    prompt = f"""
-You are the intent classifier for a telecom self-care application.
+#def interpret_follow_up(
+#        original_request: str,
+#
+#):
 
-Your tasks are:
-1. Identify the user's intent.
-2. Extract relevant parameters.
-3. Normalize parameter values when appropriate.
-
-Choose exactly one intent from this catalog:
-
-1. balance_inquiry
-   Purpose: Check the customer's current balance.
-   Relevant parameters: account_type, only if explicitly specified.
-
-2. call_detail_retrieval
-   Purpose: Retrieve call history or call details.
-   Relevant parameters:
-   - duration: requested time period
-   - call_type: incoming, outgoing, or all calls, if applicable
-   - date_range: specific start and end dates, if provided
-
-3. roaming_eligibility
-   Purpose: Check whether roaming is available to the customer.
-   Relevant parameters:
-   - roaming_type: international or domestic, if specified
-   - destination: requested country or region, if specified
-
-4. roaming_activation
-   Purpose: Request activation of roaming.
-   Relevant parameters:
-   - roaming_type: international or domestic, if specified
-   - destination: requested country or region, if specified
-
-5. raise_service_ticket
-   Purpose: Report a problem or raise a service request.
-   Relevant parameters:
-   - issue_type: category of the reported problem, if identifiable
-   - description: description of the problem
-   - service: affected telecom service, if identifiable
-
-6. unsupported_request
-   Purpose: Handle requests outside the supported scope.
-   Relevant parameters: None.
-
-Rules:
-- Use only the six intent names listed above.
-- Extract parameters that are explicitly stated or reasonably
-  inferable from the user's request.
-- Normalize values when appropriate. For example,
-  "the last three months" can become "3 months".
-- Do not invent customer-specific facts, account data,
-  or information that cannot be inferred from the request.
-- Do not include parameters that are irrelevant to the request.
-- If a parameter is unavailable and cannot reasonably be
-  inferred, omit it.
-- If no parameters are relevant, return an empty object.
-
-User request:
-{user_input}
-"""
-
-    response = structured_llm.invoke(prompt)
-    return response
-
-
-# define the intent classification node
-def classify_intent(state:SelfCareState) -> dict:
-    prompt = f"""
-You are the intent classifier for a telecom self-care application.
-
-Identify the intent behind the user's request and extract any relevant parameters.
-
-Choose exactly one intent from this catalog:
-
-1. balance_inquiry
-   Purpose: Check the customer's current balance.
-
-2. call_detail_retrieval
-   Purpose: Retrieve call history or call details for a specific duration.
-
-3. roaming_eligibility
-   Purpose: Check whether roaming is available to the customer or if the customer is eligible for roaming service.
-
-4. roaming_activation
-   Purpose: Request activation of roaming service.
-
-5. raise_service_ticket
-   Purpose: Report a problem or raise a service request for a customer.
-
-6. unsupported_request
-   Purpose: Handle requests outside the supported scope.
-
-Use the intent names exactly as written above.
-Do not invent new intent names.
-
-If no additional parameters are needed, return an empty parameters object.
-If the request is outside the supported scope, use unsupported_request.
-
-User request:
-{state["user_input"]}
-"""
-    response = structured_llm.invoke(prompt)
-    return {"llm_response": response}
-'''
-
+    
 if __name__ == "__main__":
+
+    test_cases = [
+        IntentResult(
+            intent="roaming_activation",
+            parameters={
+                "roaming_type": "international",
+                "destination": "Singapore",
+            },
+        ),
+        IntentResult(
+            intent="roaming_activation",
+            parameters={
+                "roaming_type": "international",
+                "destination": "not specified",
+            },
+        ),        
+        IntentResult(
+            intent="roaming_activation",
+            parameters={
+                "roaming_type": "international",
+            },
+        ),
+        IntentResult(
+            intent="roaming_activation",
+            parameters={
+                "roaming_type": "international",
+                "destination": "   ",
+            },
+        ),        
+    ]
+
+    for index, result in enumerate(test_cases, start=1):
+        missing = validate_required_parameter(result)
+        print("Test case: ", index)
+        print("Intent: ", result.intent)
+        print("Parameters: ", result.parameters)
+        print("Missing parameters: ", missing)
+
+    '''
     print(Supported_intents)
     print(Intent_names)
 
@@ -234,9 +202,7 @@ if __name__ == "__main__":
     except Exception as exc:
         print(type(exc).__name__)
         print(exc)
-
-
-
-
     
-#    print(format_intent_classify())
+    
+    print(format_intent_classify())
+    '''

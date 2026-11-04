@@ -133,14 +133,86 @@ User request:
     response = structured_llm.invoke(prompt)
     return response
 
-#def interpret_follow_up(
-#        original_request: str,
-#
-#):
+def interpret_follow_up(
+        original_request: str,
+        current_intent: Intent_names,
+        current_parameters: dict[str, str],
+        missing_parameters: list[str],
+        clarification_question: str,
+        user_reply: str
+) -> FollowUpParameterResult:
+    prompt = f'''
+
+You are interpreting a user's response to a clarification question
+in a telecom self-care application.
+
+Original user request:
+{original_request}
+
+Current intent:
+{current_intent}
+
+Previously extracted parameters:
+{current_parameters}
+
+Required parameters still missing:
+{missing_parameters}
+
+Clarification question asked by the assistant:
+{clarification_question}
+
+User's latest response:
+{user_reply}
+
+Instructions:
+1. Interpret the latest response in the context of the original request
+   and the clarification question.
+2. Extract parameter values explicitly stated or reasonably inferable
+   from the user's latest response.
+3. Return only newly identified parameter values.
+4. Do not repeat previously extracted parameter values unless the
+   latest response explicitly corrects or changes them.
+5. Do not invent values or treat an unanswered parameter as supplied.
+6. If the user provides multiple relevant parameter values, extract
+   all of them.
+7. Use the canonical parameter names from the current intent's
+   parameter definitions.
+8. If no relevant parameter can be extracted, return an empty
+   parameters dictionary.
+9. Do not classify this message as a new, independent request.
+
+'''
+    response = follow_up_llm.invoke(prompt)
+
+    #print("Response type:", type(response))
+    #print("Response object:", response)    
+    #print("Is FollowUpParameterResult:",
+    #    isinstance(response, FollowUpParameterResult)
+    #)
+    return response
 
     
 if __name__ == "__main__":
 
+    result = interpret_follow_up(
+        original_request="I want to activate international roaming.",
+        current_intent="roaming_activation",
+        current_parameters={
+            "roaming_type": "international"
+        },
+        missing_parameters=["destination"],
+        clarification_question=(
+            "Which country or region would you like to use "
+            "international roaming in?"
+        ),
+        user_reply="I'm not sure yet.",
+    )
+
+    print(result)
+
+    print(result.model_dump())    
+
+    '''
     test_cases = [
         IntentResult(
             intent="roaming_activation",
@@ -178,7 +250,7 @@ if __name__ == "__main__":
         print("Parameters: ", result.parameters)
         print("Missing parameters: ", missing)
 
-    '''
+    
     print(Supported_intents)
     print(Intent_names)
 

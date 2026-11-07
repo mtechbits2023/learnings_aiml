@@ -13,8 +13,16 @@ class IntentResult (BaseModel):
     intent: Intent_names
     parameters: dict[str, str]
 
-class FollowUpParameterResult(BaseModel):
-    parameters: dict[str, str] = Field(default_factory=dict)
+##class FollowUpParameterResult(BaseModel):
+#    parameters: dict[str, str] = Field(default_factory=dict)
+class FollowUpResult(BaseModel):
+    parameters:dict[str, str] = Field(default_factory=dict)
+    parameter_status: dict[str, Literal[
+        "answered",
+        "not_sure",
+        "irrelevant"
+    ]] = Field(default_factory=dict)
+
 
 # connect to our locally hosted model
 llm = ChatOllama(
@@ -23,12 +31,13 @@ llm = ChatOllama(
 )
 
 structured_llm = llm.with_structured_output(IntentResult)
-follow_up_llm = llm.with_structured_output(FollowUpParameterResult)
+follow_up_llm = llm.with_structured_output(FollowUpResult)
 
 def format_intent_classify() -> str :
     catalog_lines = []
 
     for intent_name, details in INTENT_CATALOG.items():
+
         catalog_lines.append(f"Intent: {intent_name}")
 
         for detail_key, detail_value in details.items():
@@ -69,7 +78,7 @@ def validate_required_parameter(result: IntentResult) -> list[str]:
 
         value = result.parameters.get(param_name)
 
-        if  value is None:
+        if value is None:
             missing_parameter.append(param_name)
             continue
 
@@ -90,6 +99,10 @@ def classify_intent(user_input: str) -> IntentResult:
 
     catalog_text = format_intent_classify()
 
+    #print("\n========== FORMATTED INTENT CATALOG ==========")
+    #print(catalog_text)
+    #print("================================================")    
+
     prompt = f"""
 You are the intent classifier for a telecom self-care application.
 
@@ -105,8 +118,6 @@ Use the following intent catalog:
 Rules:
 - Select exactly one intent from the catalog.
 - Use only the canonical intent names listed in the catalog.
-- Extract parameter values that are explicitly stated or
-  reasonably inferable from the user's request.
 - Normalize parameter values when appropriate. For example,
   "the last three months" can become "3 months".
 - Do not invent customer-specific facts, account data,
@@ -126,9 +137,73 @@ Rules:
   scope, select unsupported_request and return an empty
   parameters dictionary.
 
+Parameter extraction rules:
+- Extract parameter values only when explicitly stated
+   or clearly inferable from the user's request.
+- Do not invent values to populate required parameters.
+- A parameter being required does not mean you should
+   automatically populate it.
+- For destination, extract a specific country or region.
+   Generic expressions such as "all", "everywhere",
+   "international", and "worldwide" are not valid destinations.
+- If a required parameter cannot be identified, omit it
+   from the parameters dictionary.
+
+Examples of correct parameter extraction:
+
+Example 1:
+User: I want to check international roaming availability.
+
+Output:
+{{
+    "intent": "roaming_eligibility",
+    "parameters": {{
+        "roaming_type": "international"
+    }}
+}}
+
+Example 2:
+User: I want to activate international roaming in Singapore.
+
+Output:
+{{
+    "intent": "roaming_activation",
+    "parameters": {{
+        "roaming_type": "international",
+        "destination": "Singapore"
+    }}
+}}
+
+Example 3:
+User: I want to activate my international roaming.
+
+Output:
+{{
+    "intent": "roaming_activation",
+    "parameters": {{
+        "roaming_type": "international"
+    }}
+}}
+
+Example 4:
+User: Check domestic roaming availability in Karnataka.
+
+Output:
+{{
+    "intent": "roaming_eligibility",
+    "parameters": {{
+        "roaming_type": "domestic",
+        "destination": "Karnataka"
+    }}
+}}
+
 User request:
 {user_input}
 """
+
+    #print("\n========== COMPLETE CLASSIFICATION PROMPT ==========")
+    #print(prompt)
+    #print("=====================================================")
 
     response = structured_llm.invoke(prompt)
     return response
@@ -140,7 +215,7 @@ def interpret_follow_up(
         missing_parameters: list[str],
         clarification_question: str,
         user_reply: str
-) -> FollowUpParameterResult:
+) -> FollowUpResult:
     prompt = f'''
 
 You are interpreting a user's response to a clarification question
@@ -167,11 +242,19 @@ User's latest response:
 Instructions:
 1. Interpret the latest response in the context of the original request
    and the clarification question.
-2. Extract parameter values explicitly stated or reasonably inferable
-   from the user's latest response.
+2. Extract parameter values only when the user explicitly and clearly provides them in the latest response.
+ Do not infer, assume, predict, or reuse values from previous requests, previous examples, or conversational context.
+  If the latest response does not clearly provide a value for the requested parameter, do not populate it..
+  Previous parameters provide context, not permission to reuse or invent values.
+  Examples in the prompt are illustrative only and must never influence extraction.
+  An unrelated question must be classified as irrelevant.  
 3. Return only newly identified parameter values.
-4. Do not repeat previously extracted parameter values unless the
-   latest response explicitly corrects or changes them.
+4. For every parameter addressed in the latest response,
+   assign one of these statuses:
+   - answered: A valid parameter value was supplied.
+   - not_sure: The user explicitly indicates that they don't know
+     or cannot provide the information.
+   - irrelevant: The response does not address the clarification.
 5. Do not invent values or treat an unanswered parameter as supplied.
 6. If the user provides multiple relevant parameter values, extract
    all of them.
@@ -181,14 +264,30 @@ Instructions:
    parameters dictionary.
 9. Do not classify this message as a new, independent request.
 
+Expected output structure:
+{{
+    "parameters": {{
+        "destination": "Japan"
+    }},
+    "parameter_status": {{
+        "destination": "answered"
+    }}
+}}
+
+Important:
+- "parameters" must contain only parameter names and their extracted values.
+- "parameter_status" must contain parameter names and their corresponding statuses.
+- Never put "status", "parameter_status", or status values
+  inside the "parameters" dictionary.
+
 '''
+
+    #print("\n========== COMPLETE FOLLOW UP PROMPT ==========")
+    #print(prompt)
+    #print("================================================")    
+
     response = follow_up_llm.invoke(prompt)
 
-    #print("Response type:", type(response))
-    #print("Response object:", response)    
-    #print("Is FollowUpParameterResult:",
-    #    isinstance(response, FollowUpParameterResult)
-    #)
     return response
 
     

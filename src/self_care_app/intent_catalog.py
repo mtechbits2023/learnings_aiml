@@ -31,25 +31,51 @@ INTENT_CATALOG = {
         "description": "Check whether roaming is available to the customer.",
         "parameters": {
             "roaming_type": {
-                "description": "International or domestic roaming.",
+                "description": (
+                    "The category of roaming service requested. "
+                    "Allowed values are international or domestic. "
+                    "This describes the type of roaming, NOT the destination."
+                ),
                 "required": True,
             },
             "destination": {
-                "description": "The requested country or region.",
+                "description": (
+                    "The specific geographical country or region where "
+                    "the customer intends to use roaming. "
+                    "Examples: Singapore, USA, United Kingdom. "
+                    "Do not populate this parameter using roaming_type. "
+                    "Words such as international, domestic, worldwide, "
+                    "all, or everywhere are NOT destinations. "
+                    "If no specific geographical destination is mentioned, "
+                    "omit this parameter."
+                ),
                 "required": True,
             },
         },
     },
 
     "roaming_activation": {
-        "description": "Request activation of roaming.",
+        "description": "Request activation of the roaming service.",
         "parameters": {
             "roaming_type": {
-                "description": "International or domestic roaming.",
+                "description": (
+                    "The category of roaming service requested. "
+                    "Allowed values are international or domestic. "
+                    "This describes the type of roaming, NOT the destination."
+                ),
                 "required": True,
             },
             "destination": {
-                "description": "The requested country or region.",
+                "description": (
+                    "The specific geographical country or region where "
+                    "the customer intends to use roaming. "
+                    "Examples: Singapore, USA, United Kingdom. "
+                    "Do not populate this parameter using roaming_type. "
+                    "Words such as international, domestic, worldwide, "
+                    "all, or everywhere are NOT destinations. "
+                    "If no specific geographical destination is mentioned, "
+                    "omit this parameter."
+                ),
                 "required": True,
             },
         },

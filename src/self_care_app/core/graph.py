@@ -1,8 +1,8 @@
 from typing import TypedDict
 from langgraph.graph import StateGraph, START, END
-from intent_catalog import INTENT_CATALOG
+from .intent_catalog import INTENT_CATALOG
 
-from self_care_intent_classify import (
+from .intent_classify import (
     classify_intent,
     interpret_follow_up,
     IntentResult, 
@@ -117,12 +117,12 @@ def interpret_request_node(state:SelfCareState) -> dict:
         user_reply=state["current_user_input"],
     )
 
-    print("Extracted parameters:")
-    print(response.parameters)
+    #print("Extracted parameters:")
+    #print(response.parameters)
 
-    print("Extracted statuses:")
-    print(response.parameter_status)
-    
+    #print("Extracted statuses:")
+    #print(response.parameter_status)
+
     '''
     print("\n========== FOLLOW-UP DEBUG ==========")
 
@@ -287,65 +287,8 @@ builder.add_edge("abandoned", END)
 #builder.add_edge("validate_parameters", END)
 graph = builder.compile()
 
-def run_self_care_app():
-    user_text = input("How can I help you today? ")
 
-    # initialize state for the initial request
-    state: SelfCareState = {
-
-        "original_request": user_text,
-        "current_user_input": user_text,
-        "user_history": [user_text],
-        "assistant_history": [],
-        "llm_response": None,
-        "missing_parameters": [],
-        "pending_parameter": None,
-        "parameter_status":dict[str, str],
-        "parameter_status": {},
-        "assistant_response": "",
-        "is_abandoned": False
-    }
-
-    print("\nInitial state before invocation: ")
-    print(state)
-
-    # invoke the graph flow
-    final_state = graph.invoke(state)
-
-    print("\nInitial state after invocation: ")
-    print(final_state)
-
-    # assistant response
-    print("\nAssistant:", final_state["assistant_response"])
-
-    # continue while missing parameters are present
-    while final_state["missing_parameters"] and not final_state["is_abandoned"]:
-        user_reply = input("\nYou: ")
-
-        # prepare for the next state using the previous state values
-        next_state: SelfCareState = {
-            **final_state,
-            "current_user_input":user_reply,
-            "user_history":final_state["user_history"] + [user_reply],
-        }
-
-        print("\nState before invocation inside: ")
-        print(next_state)
-
-        # invoke the graph flow
-        final_state = graph.invoke(next_state)
-
-        print("\nState after invocation inside: ")
-        print(final_state)
-
-        # assistant response
-        print("\nAssistant:", final_state["assistant_response"])
-
-# execute the graph
-if __name__ == "__main__":
-    run_self_care_app()
-
-    '''
+'''
     user_text = input("Enter your self care request: ")
 
     state: SelfCareState = {
@@ -377,5 +320,5 @@ if __name__ == "__main__":
 
         #print("\nPydantic object as a dictionary:")
         #print(intent_result.model_dump())        
-    ''' 
+''' 
 

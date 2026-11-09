@@ -14,6 +14,7 @@ INTENT_CATALOG = {
         "parameters": {
             "duration": {
                 "description": "The requested time period.",
+                
                 "required": True,
             },
             "call_type": {

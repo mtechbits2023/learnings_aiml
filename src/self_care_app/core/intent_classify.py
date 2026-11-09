@@ -1,7 +1,7 @@
 from typing import Literal
 from pydantic import BaseModel, Field
 from langchain_ollama import ChatOllama
-from intent_catalog import INTENT_CATALOG
+from .intent_catalog import INTENT_CATALOG
 
 
 Supported_intents = tuple(INTENT_CATALOG.keys())

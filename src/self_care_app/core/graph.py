@@ -1,6 +1,10 @@
-from typing import TypedDict
+from typing import TypedDict, Annotated
+import operator
 from langgraph.graph import StateGraph, START, END
 from .intent_catalog import INTENT_CATALOG
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+from langgraph.checkpoint.memory import InMemorySaver
+
 
 from .intent_classify import (
     classify_intent,
@@ -16,8 +20,8 @@ class SelfCareState(TypedDict):
     original_request: str
     current_user_input: str
     
-    user_history: list[str]
-    assistant_history: list[str]
+    user_history: Annotated[list[str], operator.add]
+    assistant_history: Annotated[list[str], operator.add]
 
     llm_response: IntentResult | None
     missing_parameters: list[str]
@@ -222,9 +226,10 @@ def clarification_node(state:SelfCareState) -> dict:
     return {
         "assistant_response": message,
         "pending_parameter":pending_parameter,
-        "assistant_history": (
-            state["assistant_history"] + [message]
-        ),
+        "assistant_history": [message],
+        #"assistant_history": (
+        #    state["assistant_history"] + [message]
+        #),
     }
 
 def parameter_complete_node(state:SelfCareState) -> dict:
@@ -236,9 +241,7 @@ def parameter_complete_node(state:SelfCareState) -> dict:
     return {
         "assistant_response": message,
         "pending_parameter":None,
-        "assistant_history": (
-            state["assistant_history"] + [message]
-        ),        
+        "assistant_history": [message],
     }
 
 def abandoned_node(state:SelfCareState) -> dict:
@@ -248,9 +251,7 @@ def abandoned_node(state:SelfCareState) -> dict:
     
     return {
         "assistant_response": message,
-        "assistant_history": (
-            state["assistant_history"] + [message]
-        ),        
+        "assistant_history": [message]
     }
 
 def route_before_interpretation(state:SelfCareState) -> str:
@@ -284,9 +285,17 @@ builder.add_edge("clarification", END)
 builder.add_edge("complete", END)
 builder.add_edge("abandoned", END)
 
-#builder.add_edge("validate_parameters", END)
-graph = builder.compile()
+serde = JsonPlusSerializer(
+    allowed_msgpack_modules=[
+        ("self_care_app.core.intent_classify", "IntentResult")
+    ]
+)
 
+# get an instance of in memory
+memory = InMemorySaver(serde=serde)
+
+#builder.add_edge("validate_parameters", END)
+graph = builder.compile(checkpointer=memory)
 
 '''
     user_text = input("Enter your self care request: ")

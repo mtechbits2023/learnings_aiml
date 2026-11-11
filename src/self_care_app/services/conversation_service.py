@@ -3,7 +3,14 @@ from ..core.graph import SelfCareState, graph
 
 logger = logging.getLogger(__name__)
 
-def start_conversation(user_text: str) -> SelfCareState:
+def start_conversation(user_text: str, thread_id: str) -> SelfCareState:
+
+    # construct the config object for each thread
+    config = {
+        "configurable" : {
+            "thread_id":thread_id
+        }
+    }    
 
     # initialize state for the initial request
     state: SelfCareState = {
@@ -26,27 +33,33 @@ def start_conversation(user_text: str) -> SelfCareState:
     logger.info("Before initial Graph invocation")
 
     # invoke the graph flow
-    final_state = graph.invoke(state)
+    final_state: SelfCareState = graph.invoke(state, config=config)
 
     logger.debug("Initial state after graph invocation: %s", final_state)
     logger.info("Graph invocation completed successfully")
     return final_state
 
-def continue_conversation(final_state: SelfCareState, user_reply: str)  -> SelfCareState:
-        
-    # prepare for the next state using the previous state values
-    next_state: SelfCareState = {
-        **final_state,
+def continue_conversation(user_reply: str, thread_id: str)  -> SelfCareState:
+
+    # construct the config object for each thread
+    config = {
+        "configurable" : {
+            "thread_id":thread_id
+        }
+    }
+
+    # new values for the state
+    new_value = {
         "current_user_input":user_reply,
-        "user_history":final_state["user_history"] + [user_reply],
+        "user_history":[user_reply],
     }
 
     # logging the Intermediary state
-    logger.debug("Intermediary state before graph invocation: %s", next_state)
+    logger.debug("Intermediary state before graph invocation: %s", new_value)
     logger.info("Before Intermediary Graph invocation")
 
     # invoke the graph flow
-    final_state = graph.invoke(next_state)
+    final_state : SelfCareState = graph.invoke(new_value, config=config)
 
     # logging the Intermediary state
     logger.debug("Intermediary state after graph invocation: %s", final_state)

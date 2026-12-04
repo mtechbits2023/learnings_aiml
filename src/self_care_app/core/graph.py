@@ -3,7 +3,11 @@ import operator
 from langgraph.graph import StateGraph, START, END
 from .intent_catalog import INTENT_CATALOG
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
-from langgraph.checkpoint.memory import InMemorySaver
+
+import sqlite3
+import atexit
+from pathlib import Path
+from langgraph.checkpoint.sqlite import SqliteSaver
 
 
 from .intent_classify import (
@@ -291,11 +295,26 @@ serde = JsonPlusSerializer(
     ]
 )
 
-# get an instance of in memory
-memory = InMemorySaver(serde=serde)
+# Determine project root from the location of this file
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
-#builder.add_edge("validate_parameters", END)
+# Create the checkpoint directory if it doesn't exist
+CHECKPOINT_DIR = PROJECT_ROOT / "checkpoints"
+CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
+
+# Establish SQLite connection
+DB_PATH = CHECKPOINT_DIR / "self_care.db"
+conn = sqlite3.connect(str(DB_PATH), check_same_thread=False)
+
+# Initialize SQLite checkpointer with the custom serializer
+memory = SqliteSaver(conn, serde=serde)
+memory.setup()
+
+# Compile the graph
 graph = builder.compile(checkpointer=memory)
+
+# Close the connection when the application exits
+atexit.register(conn.close)
 
 '''
     user_text = input("Enter your self care request: ")

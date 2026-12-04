@@ -1,0 +1,22 @@
+# Environment and secrets
+**/*env*/
+.env
+
+# Model artefacts
+**/*.joblib
+**/model/
+
+# Data and logs
+**/data/
+**/logs/
+*.log
+
+# Python cache and compiled files
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+venv/
+
+# LangGraph checkpoints
+checkpoints/
